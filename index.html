@@ -24,6 +24,7 @@
   }
   *{box-sizing:border-box;}
   html{scroll-behavior:smooth;}
+  html, body{ overflow-x:hidden; max-width:100%; }
   body{
     margin:0;
     background: var(--board-bg-2);
@@ -103,6 +104,7 @@
 
   /* ---------- LAYOUT ---------- */
   main{ max-width:1180px; margin: 0 auto; padding: 2.2rem 1.5rem 5rem; display:grid; grid-template-columns: 340px 1fr; gap:1.8rem; align-items:start; }
+  main > aside.controls, main > section.results{ min-width:0; }
   @media(max-width: 940px){ main{ grid-template-columns: 1fr; } }
 
   aside.controls{
@@ -165,7 +167,8 @@
 
   /* ---------- RESULTS ---------- */
   section.results > * + *{ margin-top: 1.6rem; }
-  .kpi-grid{ display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+  .kpi-grid{ display:grid; grid-template-columns:1fr 1fr; gap:1rem; min-width:0; }
+  .kpi-grid > .ticket{ min-width:0; }
   @media(max-width:640px){ .kpi-grid{ grid-template-columns:1fr; } }
   .ticket{
     background: var(--ticket); color: var(--ticket-ink); border-radius:4px;
@@ -194,7 +197,9 @@
     border:1px solid var(--line); border-radius: var(--radius); padding:1.1rem; background: rgba(255,255,255,0.02);
   }
   .chart-card h3{ margin:0 0 .8rem; font-size:1.4rem; }
-  canvas{ display:block; width:100%; height:340px; }
+  canvas{ display:block; height:340px; }
+  .chart-scroll{ overflow-x:auto; overflow-y:hidden; max-width:100%; }
+  .table-scroll{ overflow-x:auto; max-width:100%; }
 
   table.compare{ width:100%; border-collapse:collapse; font-size:.88rem; }
   table.compare th, table.compare td{ padding:.55rem .6rem; border-bottom:1px solid var(--line); text-align:left; }
@@ -327,20 +332,22 @@
 
     <div class="chart-card">
       <h3>Distribución del tiempo total</h3>
-      <canvas id="chartHist"></canvas>
+      <div class="chart-scroll"><canvas id="chartHist"></canvas></div>
     </div>
 
     <div class="chart-card">
       <h3>¿Dónde se va el tiempo? (promedio por actividad)</h3>
-      <canvas id="chartSteps"></canvas>
+      <div class="chart-scroll"><canvas id="chartSteps"></canvas></div>
     </div>
 
     <div class="chart-card">
       <h3>Comparación de indicadores</h3>
+      <div class="table-scroll">
       <table class="compare" id="compareTable">
         <thead><tr><th>Indicador</th><th>Actual</th><th>Propuesto</th><th>Variación</th></tr></thead>
         <tbody></tbody>
       </table>
+      </div>
     </div>
 
     <div class="chart-card">
@@ -360,10 +367,12 @@
         compararlos automáticamente con este simulador.
       </p>
       <div class="validation-grid" id="excelInputs"></div>
+      <div class="table-scroll">
       <table class="compare" id="excelCompareTable" style="margin-top:1rem;">
         <thead><tr><th>Indicador</th><th>Excel</th><th>Este simulador (JS)</th><th>Diferencia %</th></tr></thead>
         <tbody></tbody>
       </table>
+      </div>
     </div>
 
   </section>
@@ -589,10 +598,14 @@ function renderCallout(statsA, bottleneckKey){
      experiencia del cliente. Cualquier mejora dirigida ahí tendrá el mayor impacto en los indicadores de desempeño.`;
 }
 
-/* Canvas de alta resolución: ajusta el backing-store al tamaño real del contenedor */
-function setupCanvas(canvas, cssHeight){
+/* Canvas de alta resolución: ajusta el backing-store al tamaño real del contenedor.
+   Si minWidth es mayor que el contenedor visible, el canvas se dibuja más ancho
+   y el propio wrapper .chart-scroll (no la página) permite desplazarlo. */
+function setupCanvas(canvas, cssHeight, minWidth){
   const dpr = window.devicePixelRatio || 1;
-  const cssWidth = canvas.parentElement.clientWidth;
+  const scrollWrap = canvas.parentElement; // .chart-scroll
+  const visibleWidth = scrollWrap.clientWidth;
+  const cssWidth = Math.max(visibleWidth, minWidth || 0);
   canvas.style.width = cssWidth + 'px';
   canvas.style.height = cssHeight + 'px';
   canvas.width = Math.max(1, Math.round(cssWidth * dpr));
@@ -614,7 +627,7 @@ function drawLegend(ctx, x, y, items){
 
 function renderHistChart(dataA, dataP){
   const canvas = document.getElementById('chartHist');
-  const { ctx, width, height } = setupCanvas(canvas, 340);
+  const { ctx, width, height } = setupCanvas(canvas, 340, 640);
   ctx.clearRect(0, 0, width, height);
 
   const all = [...dataA.total, ...dataP.total];
@@ -679,7 +692,7 @@ function renderHistChart(dataA, dataP){
 
 function renderStepsChart(statsA, statsP){
   const canvas = document.getElementById('chartSteps');
-  const { ctx, width, height } = setupCanvas(canvas, 340);
+  const { ctx, width, height } = setupCanvas(canvas, 340, 560);
   ctx.clearRect(0, 0, width, height);
 
   const keys = ['bandeja','cubiertos','bowl','llamado','interrupcion'];
