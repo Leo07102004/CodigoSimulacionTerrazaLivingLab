@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulación Monte Carlo - Estación de Alistamiento | Terraza Living Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --board-bg:#16261d;
+    --board-bg-2:#0f1a13;
+    --chalk:#f3efe3;
+    --chalk-dim:#a9b8ac;
+    --ticket:#f6ecc9;
+    --ticket-ink:#2c2115;
+    --accent-red:#d8503f;
+    --accent-yellow:#e2ac3c;
+    --accent-steel:#89a2ad;
+    --accent-green:#7fae74;
+    --line: rgba(243,239,227,0.18);
+    --radius: 10px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background: var(--board-bg-2);
+    color: var(--chalk);
+    font-family:'Inter', sans-serif;
+    line-height:1.5;
+  }
+  h1,h2,h3, .display{ font-family:'Caveat', cursive; font-weight:700; }
+  .mono{ font-family:'IBM Plex Mono', monospace; }
+
+  /* ---------- HERO ---------- */
+  .hero{
+    background:
+      radial-gradient(ellipse at top left, rgba(255,255,255,0.05), transparent 55%),
+      var(--board-bg);
+    border-bottom: 2px solid var(--line);
+    padding: 3rem 1.5rem 2.5rem;
+    position:relative;
+    overflow:hidden;
+  }
+  .hero::before{ /* chalk dust texture */
+    content:"";
+    position:absolute; inset:0;
+    background-image:
+      radial-gradient(rgba(255,255,255,0.035) 1px, transparent 1px);
+    background-size: 4px 4px;
+    pointer-events:none;
+  }
+  .hero-inner{ max-width:1180px; margin:0 auto; position:relative; }
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:.5rem;
+    font-family:'IBM Plex Mono', monospace; font-size:.72rem; letter-spacing:.14em; text-transform:uppercase;
+    color: var(--accent-yellow); border:1px dashed var(--line); padding:.35rem .7rem; border-radius:999px;
+  }
+  .hero h1{ font-size: clamp(2.4rem, 5vw, 4.2rem); margin:.6rem 0 .3rem; color:var(--chalk); }
+  .hero p.lead{ max-width: 62ch; color:var(--chalk-dim); font-size:1.05rem; }
+
+  /* ---------- RAIL DIAGRAM ---------- */
+  .rail-wrap{ margin-top:2.4rem; }
+  .rail{
+    display:flex; align-items:stretch; gap:0; overflow-x:auto; padding-bottom: .5rem;
+  }
+  .station{
+    flex:1 1 0; min-width:150px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01));
+    border:1px solid var(--line); border-radius: var(--radius);
+    padding: 1rem .9rem; position:relative; text-align:center;
+    transition: box-shadow .4s ease, border-color .4s ease, transform .3s ease;
+  }
+  .station .icon{ font-size:1.8rem; display:block; margin-bottom:.35rem; }
+  .station .name{ font-family:'IBM Plex Mono'; font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--chalk-dim); }
+  .station .var{ font-family:'Caveat'; font-size:1.3rem; color:var(--chalk); margin-top:.15rem;}
+  .station.bottleneck{
+    border-color: var(--accent-red);
+    box-shadow: 0 0 0 1px var(--accent-red), 0 0 24px rgba(216,80,63,0.35);
+    transform: translateY(-3px);
+  }
+  .station.bottleneck::after{
+    content:"⚠ cuello de botella";
+    position:absolute; top:-.65rem; left:50%; transform:translateX(-50%);
+    background:var(--accent-red); color:#fff; font-size:.62rem; font-family:'IBM Plex Mono';
+    padding:.15rem .5rem; border-radius:999px; white-space:nowrap;
+  }
+  .arrow{ flex:0 0 34px; display:flex; align-items:center; justify-content:center; color:var(--chalk-dim); }
+  .arrow svg{ width:28px; height:14px; }
+  .interrupt-branch{
+    margin: 1.1rem auto 0; max-width: 420px;
+    border:1px dashed var(--accent-yellow); border-radius: var(--radius);
+    padding: .7rem 1rem; text-align:center; color: var(--chalk-dim); font-size:.85rem;
+    position:relative;
+  }
+  .interrupt-branch .tag{ font-family:'IBM Plex Mono'; color:var(--accent-yellow); font-size:.68rem; text-transform:uppercase; letter-spacing:.08em; }
+  .interrupt-branch .connector{
+    position:absolute; top:-1.1rem; left:50%; width:1px; height:1.1rem;
+    background: repeating-linear-gradient(to bottom, var(--accent-yellow) 0 4px, transparent 4px 8px);
+  }
+
+  /* ---------- LAYOUT ---------- */
+  main{ max-width:1180px; margin: 0 auto; padding: 2.2rem 1.5rem 5rem; display:grid; grid-template-columns: 340px 1fr; gap:1.8rem; align-items:start; }
+  @media(max-width: 940px){ main{ grid-template-columns: 1fr; } }
+
+  aside.controls{
+    position: sticky; top: 1.2rem;
+    background: rgba(255,255,255,0.03);
+    border:1px solid var(--line); border-radius: var(--radius);
+    padding: 1.1rem;
+    max-height: calc(100vh - 2.4rem); overflow-y:auto;
+  }
+  @media(max-width:940px){ aside.controls{ position:static; max-height:none; } }
+
+  .panel-title{ font-size:1.5rem; margin:0 0 .8rem; display:flex; align-items:center; gap:.4rem; }
+  .field-row{ display:grid; grid-template-columns: 1fr 78px; gap:.5rem; align-items:center; margin-bottom:.5rem; }
+  .field-row label{ font-size:.78rem; color:var(--chalk-dim); }
+  .field-row input[type=number]{
+    width:100%; background: var(--board-bg-2); border:1px solid var(--line); color:var(--chalk);
+    border-radius:6px; padding:.32rem .4rem; font-family:'IBM Plex Mono'; font-size:.82rem;
+  }
+  details.step-card{
+    border:1px solid var(--line); border-radius:8px; margin-bottom:.7rem; overflow:hidden;
+    background: rgba(0,0,0,0.12);
+  }
+  details.step-card summary{
+    cursor:pointer; padding:.55rem .7rem; font-family:'IBM Plex Mono'; font-size:.78rem;
+    display:flex; align-items:center; justify-content:space-between; color: var(--chalk);
+    list-style:none;
+  }
+  details.step-card summary::-webkit-details-marker{ display:none; }
+  details.step-card summary::after{ content:"▾"; color:var(--chalk-dim); transition: transform .2s; }
+  details.step-card[open] summary::after{ transform: rotate(180deg); }
+  details.step-card .body{ padding: .3rem .7rem .8rem; }
+  .tab-bar{ display:flex; gap:.4rem; margin-bottom:1rem; }
+  .tab-btn{
+    flex:1; padding:.5rem .4rem; text-align:center; border-radius:7px; border:1px solid var(--line);
+    background:transparent; color:var(--chalk-dim); font-family:'IBM Plex Mono'; font-size:.75rem; cursor:pointer;
+    letter-spacing:.03em;
+  }
+  .tab-btn.active{ background: var(--accent-yellow); color:#241a05; border-color:var(--accent-yellow); font-weight:600; }
+  .scenario-block{ display:none; }
+  .scenario-block.active{ display:block; }
+  .global-row{ display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin-bottom:1rem; }
+  .global-row .field-row{ grid-template-columns:1fr; }
+  .presets{ display:flex; flex-wrap:wrap; gap:.4rem; margin: .6rem 0 1rem; }
+  .chip-btn{
+    font-family:'IBM Plex Mono'; font-size:.68rem; padding:.3rem .55rem; border-radius:999px;
+    border:1px dashed var(--accent-steel); color: var(--accent-steel); background:transparent; cursor:pointer;
+  }
+  .chip-btn:hover{ background: rgba(137,162,173,0.15); }
+  .run-btn{
+    width:100%; padding:.85rem; border-radius:8px; border:none; cursor:pointer;
+    background: var(--accent-red); color:#fff; font-family:'IBM Plex Mono'; font-weight:600; font-size:.85rem;
+    letter-spacing:.03em; margin-top:.4rem;
+    box-shadow: 0 4px 0 #a53a2d;
+  }
+  .run-btn:active{ transform: translateY(2px); box-shadow: 0 2px 0 #a53a2d; }
+  .sync-btn{
+    width:100%; padding:.5rem; border-radius:8px; border:1px solid var(--line); background:transparent;
+    color:var(--chalk-dim); font-family:'IBM Plex Mono'; font-size:.72rem; cursor:pointer; margin-bottom:.6rem;
+  }
+
+  /* ---------- RESULTS ---------- */
+  section.results > * + *{ margin-top: 1.6rem; }
+  .kpi-grid{ display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+  @media(max-width:640px){ .kpi-grid{ grid-template-columns:1fr; } }
+  .ticket{
+    background: var(--ticket); color: var(--ticket-ink); border-radius:4px;
+    padding:1rem 1.1rem; position:relative;
+    box-shadow: 0 6px 14px rgba(0,0,0,0.25);
+  }
+  .ticket::before{ /* perforated edge */
+    content:""; position:absolute; left:0; right:0; top:0; height:6px;
+    background-image: radial-gradient(circle, var(--board-bg-2) 2.4px, transparent 2.5px);
+    background-size: 12px 12px; background-position: 4px -3px;
+  }
+  .ticket h3{ font-size:1.35rem; margin:.2rem 0 .7rem; display:flex; align-items:center; justify-content:space-between; }
+  .ticket .badge{ font-family:'IBM Plex Mono'; font-size:.62rem; text-transform:uppercase; padding:.15rem .5rem; border-radius:999px; }
+  .ticket.actual .badge{ background:#3d5a44; color:#eaf3e6; }
+  .ticket.propuesto .badge{ background:var(--accent-red); color:#fff; }
+  .kv{ display:flex; justify-content:space-between; font-family:'IBM Plex Mono'; font-size:.82rem; padding:.28rem 0; border-bottom:1px dashed rgba(44,33,21,0.25); }
+  .kv span:last-child{ font-weight:600; }
+
+  .callout{
+    border-left:4px solid var(--accent-yellow); background: rgba(226,172,60,0.08);
+    padding: 1rem 1.1rem; border-radius:0 8px 8px 0; font-size:.95rem; color:var(--chalk);
+  }
+  .callout b{ color: var(--accent-yellow); }
+
+  .chart-card{
+    border:1px solid var(--line); border-radius: var(--radius); padding:1.1rem; background: rgba(255,255,255,0.02);
+  }
+  .chart-card h3{ margin:0 0 .8rem; font-size:1.4rem; }
+  canvas{ display:block; width:100%; height:340px; }
+
+  table.compare{ width:100%; border-collapse:collapse; font-size:.88rem; }
+  table.compare th, table.compare td{ padding:.55rem .6rem; border-bottom:1px solid var(--line); text-align:left; }
+  table.compare th{ font-family:'IBM Plex Mono'; font-size:.7rem; text-transform:uppercase; color:var(--chalk-dim); letter-spacing:.04em; }
+  table.compare td.num{ font-family:'IBM Plex Mono'; }
+  .delta-down{ color: var(--accent-green); }
+  .delta-up{ color: var(--accent-red); }
+
+  textarea.reco{
+    width:100%; min-height:140px; background: var(--board-bg-2); color:var(--chalk);
+    border:1px solid var(--line); border-radius:8px; padding:.8rem; font-family:'Inter'; font-size:.9rem; line-height:1.55;
+    resize:vertical;
+  }
+  .btn-row{ display:flex; gap:.6rem; flex-wrap:wrap; }
+  .ghost-btn{
+    padding:.55rem .9rem; border-radius:7px; border:1px solid var(--line); background:transparent;
+    color:var(--chalk); font-family:'IBM Plex Mono'; font-size:.76rem; cursor:pointer;
+  }
+  .ghost-btn:hover{ border-color: var(--accent-yellow); color: var(--accent-yellow); }
+
+  .validation-grid{ display:grid; grid-template-columns: repeat(3, 1fr); gap:.7rem; }
+  @media(max-width:760px){ .validation-grid{ grid-template-columns: 1fr 1fr; } }
+  .vfield{ background: rgba(255,255,255,0.03); border:1px solid var(--line); border-radius:7px; padding:.5rem .6rem; }
+  .vfield label{ display:block; font-size:.68rem; color:var(--chalk-dim); font-family:'IBM Plex Mono'; margin-bottom:.25rem; }
+  .vfield input{ width:100%; background:transparent; border:none; color:var(--chalk); font-family:'IBM Plex Mono'; font-size:.85rem; }
+
+  footer{ max-width:1180px; margin: 3rem auto 2rem; padding: 0 1.5rem; color:var(--chalk-dim); font-size:.78rem; }
+  footer a{ color: var(--accent-yellow); }
+
+  @media (prefers-reduced-motion: reduce){ *{ transition:none !important; animation:none !important; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">● Parcial de Simulación · Terraza Living Lab</span>
+    <h1>La bandeja que nunca deja de esperar el bowl.</h1>
+    <p class="lead">Simulador de Monte Carlo de la estación de alistamiento: desde que el estudiante de apoyo pone
+    la bandeja en el mostrador, hasta que llama al dueño del pedido por la tablet — incluyendo eventos inesperados.</p>
+
+    <div class="rail-wrap">
+      <div class="rail" id="rail">
+        <div class="station" id="st-bandeja" data-key="bandeja">
+          <span class="icon">🍽️</span>
+          <div class="name">1 · Bandeja</div>
+          <div class="var mono" id="rail-bandeja">–</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="station" id="st-cubiertos" data-key="cubiertos">
+          <span class="icon">🍴</span>
+          <div class="name">2 · Cubiertos</div>
+          <div class="var mono" id="rail-cubiertos">–</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="station" id="st-bowl" data-key="bowl">
+          <span class="icon">🥣</span>
+          <div class="name">3 · Bowl de cocina</div>
+          <div class="var mono" id="rail-bowl">–</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="station" id="st-llamado" data-key="llamado">
+          <span class="icon">📟</span>
+          <div class="name">4 · Llamado (tablet)</div>
+          <div class="var mono" id="rail-llamado">–</div>
+        </div>
+      </div>
+      <div class="interrupt-branch">
+        <div class="connector"></div>
+        <span class="tag">Evento aleatorio</span><br>
+        🧹 "Le lleva un vasito de agua a una compañera" — interrumpe el proceso una fracción de las veces
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ CONTROLS ============ -->
+  <aside class="controls">
+    <h2 class="panel-title">⚙️ Variables del modelo</h2>
+
+    <div class="global-row">
+      <div class="field-row" style="grid-template-columns:1fr;">
+        <label for="nrep">Replicaciones (N)<br><input type="number" id="nrep" value="2000" min="100" max="20000" step="100"></label>
+      </div>
+      <div class="field-row" style="grid-template-columns:1fr;">
+        <label for="umbral">Umbral X, P(espera&gt;X) [seg]<br><input type="number" id="umbral" value="180" min="10" max="900" step="5"></label>
+      </div>
+    </div>
+
+    <div class="tab-bar">
+      <button class="tab-btn active" data-scenario="actual" onclick="switchTab('actual')">Escenario actual</button>
+      <button class="tab-btn" data-scenario="propuesto" onclick="switchTab('propuesto')">Escenario propuesto</button>
+    </div>
+
+    <button class="sync-btn" onclick="copyActualToPropuesto()">↺ Copiar "actual" → "propuesto"</button>
+
+    <!-- ACTUAL -->
+    <div class="scenario-block active" id="block-actual"></div>
+    <!-- PROPUESTO -->
+    <div class="scenario-block" id="block-propuesto">
+      <div class="presets">
+        <button class="chip-btn" onclick="applyPreset('bowl20')">−20% tiempo Bowl</button>
+        <button class="chip-btn" onclick="applyPreset('sinInterrupcion')">Eliminar interrupción</button>
+        <button class="chip-btn" onclick="applyPreset('prealistar')">Prealistar cubiertos</button>
+        <button class="chip-btn" onclick="applyPreset('llamado')">Reducir reclamos llamado</button>
+      </div>
+    </div>
+
+    <button class="run-btn" onclick="runAll()">▶ Ejecutar simulación</button>
+  </aside>
+
+  <!-- ============ RESULTS ============ -->
+  <section class="results">
+
+    <div class="kpi-grid">
+      <div class="ticket actual">
+        <h3>Actual <span class="badge">baseline</span></h3>
+        <div id="kpi-actual"></div>
+      </div>
+      <div class="ticket propuesto">
+        <h3>Propuesto <span class="badge">mejora</span></h3>
+        <div id="kpi-propuesto"></div>
+      </div>
+    </div>
+
+    <div class="callout" id="bottleneck-callout">
+      Ejecuta la simulación para identificar el cuello de botella del proceso.
+    </div>
+
+    <div class="chart-card">
+      <h3>Distribución del tiempo total</h3>
+      <canvas id="chartHist"></canvas>
+    </div>
+
+    <div class="chart-card">
+      <h3>¿Dónde se va el tiempo? (promedio por actividad)</h3>
+      <canvas id="chartSteps"></canvas>
+    </div>
+
+    <div class="chart-card">
+      <h3>Comparación de indicadores</h3>
+      <table class="compare" id="compareTable">
+        <thead><tr><th>Indicador</th><th>Actual</th><th>Propuesto</th><th>Variación</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="chart-card">
+      <h3>Recomendación ejecutiva (editable)</h3>
+      <textarea class="reco" id="recoText" placeholder="Se genera automáticamente al ejecutar la simulación."></textarea>
+      <div class="btn-row" style="margin-top:.7rem;">
+        <button class="ghost-btn" onclick="downloadCSV('actual')">⬇ CSV réplicas — actual</button>
+        <button class="ghost-btn" onclick="downloadCSV('propuesto')">⬇ CSV réplicas — propuesto</button>
+        <button class="ghost-btn" onclick="copyReco()">📋 Copiar texto</button>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <h3>Validación cruzada: Excel vs. este simulador</h3>
+      <p style="color:var(--chalk-dim); font-size:.85rem; margin-top:-.4rem;">
+        Pega aquí los resultados de tu simulador de Excel (escenario actual, mismas unidades: segundos) para
+        compararlos automáticamente con este simulador.
+      </p>
+      <div class="validation-grid" id="excelInputs"></div>
+      <table class="compare" id="excelCompareTable" style="margin-top:1rem;">
+        <thead><tr><th>Indicador</th><th>Excel</th><th>Este simulador (JS)</th><th>Diferencia %</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+  </section>
+</main>
+
+<script>
+/* ================= DATA MODEL ================= */
+// Defaults fitted from field data (Log-Normal). median = exp(mu)
+const DEFAULTS = {
+  bandeja:   { median: 5.02,  sigma: 0.499 },
+  cubiertos: { p: 0.15, medianN: 5.47, sigmaN: 0.4743, medianE: 46.55, sigmaE: 0.0288 },
+  bowl:      { median: 97.15, sigma: 0.5524 },
+  llamado:   { p: 0.20, medianN: 4.54, sigmaN: 0.3663, medianE: 15.47, sigmaE: 0.2876 },
+  interrupcion: { p: 0.10, min: 20, max: 70 }
+};
+
+const STEP_LABELS = { bandeja:'Bandeja', cubiertos:'Cubiertos', bowl:'Bowl (cocina)', llamado:'Llamado (tablet)', interrupcion:'Interrupción (agua)' };
+const STEP_ICONS  = { bandeja:'🍽️', cubiertos:'🍴', bowl:'🥣', llamado:'📟', interrupcion:'🧹' };
+
+let scenarios = {
+  actual:     JSON.parse(JSON.stringify(DEFAULTS)),
+  propuesto:  JSON.parse(JSON.stringify(DEFAULTS)),
+};
+let lastResults = { actual:null, propuesto:null };
+let lastChartData = null; // { dataA, dataP, statsA, statsP }
+
+/* ================= FORM BUILDING ================= */
+function fieldRow(id, label, value, step){
+  return `<div class="field-row"><label for="${id}">${label}</label>
+    <input type="number" id="${id}" value="${value}" step="${step}"></div>`;
+}
+
+function buildScenarioForm(name){
+  const s = scenarios[name];
+  return `
+    <details class="step-card" open>
+      <summary>🍽️ 1 · Bandeja al mostrador</summary>
+      <div class="body">
+        ${fieldRow(`${name}-bandeja-median`,'Mediana (seg)', s.bandeja.median, 0.1)}
+        ${fieldRow(`${name}-bandeja-sigma`,'Dispersión σ (log)', s.bandeja.sigma, 0.01)}
+      </div>
+    </details>
+    <details class="step-card">
+      <summary>🍴 2 · Poner cubiertos</summary>
+      <div class="body">
+        ${fieldRow(`${name}-cubiertos-medianN`,'Mediana caso normal (seg)', s.cubiertos.medianN, 0.1)}
+        ${fieldRow(`${name}-cubiertos-sigmaN`,'σ caso normal', s.cubiertos.sigmaN, 0.01)}
+        ${fieldRow(`${name}-cubiertos-p`,'Prob. caso especial (0–1)', s.cubiertos.p, 0.01)}
+        ${fieldRow(`${name}-cubiertos-medianE`,'Mediana caso especial (seg)', s.cubiertos.medianE, 0.5)}
+        ${fieldRow(`${name}-cubiertos-sigmaE`,'σ caso especial', s.cubiertos.sigmaE, 0.005)}
+      </div>
+    </details>
+    <details class="step-card">
+      <summary>🥣 3 · Recibir bowl de cocina</summary>
+      <div class="body">
+        ${fieldRow(`${name}-bowl-median`,'Mediana (seg)', s.bowl.median, 1)}
+        ${fieldRow(`${name}-bowl-sigma`,'Dispersión σ (log)', s.bowl.sigma, 0.01)}
+      </div>
+    </details>
+    <details class="step-card">
+      <summary>📟 4 · Llamado por tablet</summary>
+      <div class="body">
+        ${fieldRow(`${name}-llamado-medianN`,'Mediana caso normal (seg)', s.llamado.medianN, 0.1)}
+        ${fieldRow(`${name}-llamado-sigmaN`,'σ caso normal', s.llamado.sigmaN, 0.01)}
+        ${fieldRow(`${name}-llamado-p`,'Prob. reclamo/incidencia (0–1)', s.llamado.p, 0.01)}
+        ${fieldRow(`${name}-llamado-medianE`,'Mediana con incidencia (seg)', s.llamado.medianE, 0.5)}
+        ${fieldRow(`${name}-llamado-sigmaE`,'σ con incidencia', s.llamado.sigmaE, 0.01)}
+      </div>
+    </details>
+    <details class="step-card">
+      <summary>🧹 Interrupción: agua a compañera</summary>
+      <div class="body">
+        ${fieldRow(`${name}-interrupcion-p`,'Probabilidad por pedido (0–1)', s.interrupcion.p, 0.01)}
+        ${fieldRow(`${name}-interrupcion-min`,'Duración mínima (seg)', s.interrupcion.min, 1)}
+        ${fieldRow(`${name}-interrupcion-max`,'Duración máxima (seg)', s.interrupcion.max, 1)}
+      </div>
+    </details>
+  `;
+}
+
+function readScenarioForm(name){
+  const g = id => parseFloat(document.getElementById(id).value);
+  scenarios[name] = {
+    bandeja:   { median: g(`${name}-bandeja-median`), sigma: g(`${name}-bandeja-sigma`) },
+    cubiertos: { medianN: g(`${name}-cubiertos-medianN`), sigmaN: g(`${name}-cubiertos-sigmaN`),
+                 p: g(`${name}-cubiertos-p`), medianE: g(`${name}-cubiertos-medianE`), sigmaE: g(`${name}-cubiertos-sigmaE`) },
+    bowl:      { median: g(`${name}-bowl-median`), sigma: g(`${name}-bowl-sigma`) },
+    llamado:   { medianN: g(`${name}-llamado-medianN`), sigmaN: g(`${name}-llamado-sigmaN`),
+                 p: g(`${name}-llamado-p`), medianE: g(`${name}-llamado-medianE`), sigmaE: g(`${name}-llamado-sigmaE`) },
+    interrupcion: { p: g(`${name}-interrupcion-p`), min: g(`${name}-interrupcion-min`), max: g(`${name}-interrupcion-max`) },
+  };
+}
+
+function switchTab(name){
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.scenario===name));
+  document.querySelectorAll('.scenario-block').forEach(b=>b.classList.remove('active'));
+  document.getElementById(`block-${name}`).classList.add('active');
+}
+
+function copyActualToPropuesto(){
+  readScenarioForm('actual');
+  scenarios.propuesto = JSON.parse(JSON.stringify(scenarios.actual));
+  rebuildPropuestoForm();
+}
+
+function applyPreset(kind){
+  readScenarioForm('propuesto');
+  const s = scenarios.propuesto;
+  if(kind==='bowl20') s.bowl.median = +(s.bowl.median*0.8).toFixed(2);
+  if(kind==='sinInterrupcion') s.interrupcion.p = 0;
+  if(kind==='prealistar') s.cubiertos.p = +(s.cubiertos.p*0.3).toFixed(3);
+  if(kind==='llamado') s.llamado.p = +(s.llamado.p*0.4).toFixed(3);
+  rebuildPropuestoForm();
+}
+
+function rebuildPropuestoForm(){
+  const presetsHtml = `<div class="presets">
+        <button class="chip-btn" onclick="applyPreset('bowl20')">−20% tiempo Bowl</button>
+        <button class="chip-btn" onclick="applyPreset('sinInterrupcion')">Eliminar interrupción</button>
+        <button class="chip-btn" onclick="applyPreset('prealistar')">Prealistar cubiertos</button>
+        <button class="chip-btn" onclick="applyPreset('llamado')">Reducir reclamos llamado</button>
+      </div>`;
+  document.getElementById('block-propuesto').innerHTML = presetsHtml + buildScenarioForm('propuesto');
+}
+
+/* ================= MONTE CARLO ENGINE ================= */
+function randNormal(){
+  let u=0,v=0;
+  while(u===0) u = Math.random();
+  while(v===0) v = Math.random();
+  return Math.sqrt(-2*Math.log(u)) * Math.cos(2*Math.PI*v);
+}
+const medianToMu = m => Math.log(m);
+function lognormal(median, sigma){ return Math.exp(medianToMu(median) + sigma*randNormal()); }
+
+function sampleMixture(cfg){
+  if(Math.random() < cfg.p) return lognormal(cfg.medianE, cfg.sigmaE);
+  return lognormal(cfg.medianN, cfg.sigmaN);
+}
+function sampleInterrupcion(cfg){
+  if(Math.random() < cfg.p) return cfg.min + Math.random()*(cfg.max-cfg.min);
+  return 0;
+}
+
+function runSimulation(cfg, N){
+  const data = { bandeja:[], cubiertos:[], bowl:[], llamado:[], interrupcion:[], total:[] };
+  for(let i=0;i<N;i++){
+    const t1 = lognormal(cfg.bandeja.median, cfg.bandeja.sigma);
+    const t2 = sampleMixture(cfg.cubiertos);
+    const t3 = lognormal(cfg.bowl.median, cfg.bowl.sigma);
+    const t4 = sampleMixture(cfg.llamado);
+    const ti = sampleInterrupcion(cfg.interrupcion);
+    data.bandeja.push(t1); data.cubiertos.push(t2); data.bowl.push(t3); data.llamado.push(t4); data.interrupcion.push(ti);
+    data.total.push(t1+t2+t3+t4+ti);
+  }
+  return data;
+}
+
+function mean(a){ return a.reduce((x,y)=>x+y,0)/a.length; }
+function variance(a){ const m=mean(a); return a.reduce((s,x)=>s+(x-m)*(x-m),0)/(a.length-1); }
+function std(a){ return Math.sqrt(variance(a)); }
+function percentile(a, p){
+  const s = [...a].sort((x,y)=>x-y);
+  const idx = (p/100)*(s.length-1);
+  const lo = Math.floor(idx), hi = Math.ceil(idx);
+  if(lo===hi) return s[lo];
+  return s[lo] + (s[hi]-s[lo])*(idx-lo);
+}
+function probOver(a, threshold){ return a.filter(x=>x>threshold).length / a.length; }
+
+function computeStats(data, threshold){
+  const t = data.total;
+  return {
+    mean: mean(t), std: std(t), min: Math.min(...t), max: Math.max(...t),
+    p90: percentile(t,90), p95: percentile(t,95),
+    prob: probOver(t, threshold),
+    perHour: 3600/mean(t),
+    stepMeans: { bandeja:mean(data.bandeja), cubiertos:mean(data.cubiertos), bowl:mean(data.bowl), llamado:mean(data.llamado), interrupcion:mean(data.interrupcion) },
+    stepVars:  { bandeja:variance(data.bandeja), cubiertos:variance(data.cubiertos), bowl:variance(data.bowl), llamado:variance(data.llamado), interrupcion:variance(data.interrupcion.filter(x=>true).map(x=>x)||[0,0]) }
+  };
+}
+
+const fmt = n => n.toFixed(1);
+const fmtPct = n => (n*100).toFixed(1)+'%';
+
+/* ================= RENDER ================= */
+function renderKPI(elId, stats, thresholdLabel){
+  document.getElementById(elId).innerHTML = `
+    <div class="kv"><span>Promedio</span><span>${fmt(stats.mean)} s</span></div>
+    <div class="kv"><span>Desv. estándar</span><span>${fmt(stats.std)} s</span></div>
+    <div class="kv"><span>Mínimo</span><span>${fmt(stats.min)} s</span></div>
+    <div class="kv"><span>Máximo</span><span>${fmt(stats.max)} s</span></div>
+    <div class="kv"><span>Percentil 90</span><span>${fmt(stats.p90)} s</span></div>
+    <div class="kv"><span>Percentil 95</span><span>${fmt(stats.p95)} s</span></div>
+    <div class="kv"><span>P(espera &gt; ${thresholdLabel}s)</span><span>${fmtPct(stats.prob)}</span></div>
+    <div class="kv"><span>Pedidos atendidos / hora*</span><span>${fmt(stats.perHour)}</span></div>
+  `;
+}
+
+function renderRail(stats){
+  const keys = ['bandeja','cubiertos','bowl','llamado'];
+  let maxKey = keys[0], maxVal = -1;
+  keys.forEach(k=>{
+    document.getElementById(`rail-${k}`).textContent = fmt(stats.stepMeans[k])+'s';
+    if(stats.stepMeans[k] > maxVal){ maxVal = stats.stepMeans[k]; maxKey = k; }
+  });
+  keys.forEach(k=> document.getElementById(`st-${k}`).classList.toggle('bottleneck', k===maxKey));
+  return maxKey;
+}
+
+function renderCallout(statsA, bottleneckKey){
+  const totalMean = statsA.mean;
+  const share = (statsA.stepMeans[bottleneckKey]/totalMean*100).toFixed(0);
+  const varShareEntries = Object.entries(statsA.stepVars);
+  const totalVar = varShareEntries.reduce((s,[,v])=>s+v,0);
+  const varSorted = varShareEntries.sort((a,b)=>b[1]-a[1]);
+  const varKey = varSorted[0][0];
+  const varShare = (varSorted[0][1]/totalVar*100).toFixed(0);
+  document.getElementById('bottleneck-callout').innerHTML =
+    `<b>${STEP_ICONS[bottleneckKey]} ${STEP_LABELS[bottleneckKey]}</b> concentra el ${share}% del tiempo promedio del proceso actual —
+     es la actividad con mayor influencia sobre el tiempo total. Además, <b>${STEP_ICONS[varKey]} ${STEP_LABELS[varKey]}</b>
+     aporta el ${varShare}% de la variabilidad total (varianza), es decir, es la que más impredecible hace la
+     experiencia del cliente. Cualquier mejora dirigida ahí tendrá el mayor impacto en los indicadores de desempeño.`;
+}
+
+/* Canvas de alta resolución: ajusta el backing-store al tamaño real del contenedor */
+function setupCanvas(canvas, cssHeight){
+  const dpr = window.devicePixelRatio || 1;
+  const cssWidth = canvas.parentElement.clientWidth;
+  canvas.style.width = cssWidth + 'px';
+  canvas.style.height = cssHeight + 'px';
+  canvas.width = Math.max(1, Math.round(cssWidth * dpr));
+  canvas.height = Math.max(1, Math.round(cssHeight * dpr));
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, width: cssWidth, height: cssHeight };
+}
+
+function drawLegend(ctx, x, y, items){
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '11px Inter, sans-serif';
+  let cx = x;
+  items.forEach(([label, color])=>{
+    ctx.fillStyle = color; ctx.fillRect(cx, y, 10, 10);
+    ctx.fillStyle = '#f3efe3'; ctx.fillText(label, cx + 15, y + 5);
+    cx += 15 + ctx.measureText(label).width + 20;
+  });
+}
+
+function renderHistChart(dataA, dataP){
+  const canvas = document.getElementById('chartHist');
+  const { ctx, width, height } = setupCanvas(canvas, 340);
+  ctx.clearRect(0, 0, width, height);
+
+  const all = [...dataA.total, ...dataP.total];
+  const min = Math.min(...all), max = Math.max(...all);
+  const bins = 22;
+  const binWidth = (max - min) / bins || 1;
+  function binCounts(arr){
+    const counts = new Array(bins).fill(0);
+    arr.forEach(v=>{
+      let idx = Math.floor((v - min) / binWidth);
+      if(idx >= bins) idx = bins - 1;
+      if(idx < 0) idx = 0;
+      counts[idx]++;
+    });
+    return counts;
+  }
+  const countsA = binCounts(dataA.total);
+  const countsP = binCounts(dataP.total);
+  const maxCount = Math.max(1, ...countsA, ...countsP);
+
+  const marginLeft = 46, marginRight = 12, marginTop = 30, marginBottom = 42;
+  const plotW = Math.max(10, width - marginLeft - marginRight);
+  const plotH = Math.max(10, height - marginTop - marginBottom);
+
+  // gridlines + y labels
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillStyle = '#a9b8ac'; ctx.font = '11px IBM Plex Mono, monospace';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  const ySteps = 4;
+  for(let i=0;i<=ySteps;i++){
+    const v = Math.round(maxCount * i / ySteps);
+    const y = marginTop + plotH - (plotH * i / ySteps);
+    ctx.beginPath(); ctx.moveTo(marginLeft, y); ctx.lineTo(marginLeft + plotW, y); ctx.stroke();
+    ctx.fillText(String(v), marginLeft - 8, y);
+  }
+
+  // bars
+  const groupW = plotW / bins;
+  const barW = groupW * 0.42;
+  for(let i=0;i<bins;i++){
+    const xBase = marginLeft + i*groupW + groupW*0.08;
+    const hA = plotH * (countsA[i] / maxCount);
+    const hP = plotH * (countsP[i] / maxCount);
+    ctx.fillStyle = 'rgba(216,80,63,0.62)';
+    ctx.fillRect(xBase, marginTop + plotH - hA, barW, hA);
+    ctx.fillStyle = 'rgba(127,174,116,0.62)';
+    ctx.fillRect(xBase + barW, marginTop + plotH - hP, barW, hP);
+  }
+
+  // x axis labels
+  ctx.fillStyle = '#a9b8ac'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const labelEvery = Math.ceil(bins / 8);
+  for(let i=0;i<=bins;i+=labelEvery){
+    const x = marginLeft + i*groupW;
+    const val = Math.round(min + i*binWidth);
+    ctx.fillText(String(val), x, marginTop + plotH + 8);
+  }
+  ctx.fillText('Tiempo total (segundos)', marginLeft + plotW/2, marginTop + plotH + 24);
+
+  drawLegend(ctx, marginLeft, 10, [['Actual','rgba(216,80,63,0.85)'],['Propuesto','rgba(127,174,116,0.85)']]);
+}
+
+function renderStepsChart(statsA, statsP){
+  const canvas = document.getElementById('chartSteps');
+  const { ctx, width, height } = setupCanvas(canvas, 340);
+  ctx.clearRect(0, 0, width, height);
+
+  const keys = ['bandeja','cubiertos','bowl','llamado','interrupcion'];
+  const marginLeft = 128, marginRight = 56, marginTop = 30, marginBottom = 30;
+  const plotW = Math.max(10, width - marginLeft - marginRight);
+  const plotH = Math.max(10, height - marginTop - marginBottom);
+  const maxVal = Math.max(1, ...keys.map(k=>Math.max(statsA.stepMeans[k], statsP.stepMeans[k])));
+  const groupH = plotH / keys.length;
+  const barH = groupH * 0.32;
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.beginPath(); ctx.moveTo(marginLeft, marginTop); ctx.lineTo(marginLeft, marginTop + plotH); ctx.stroke();
+
+  keys.forEach((k, i)=>{
+    const yTop = marginTop + i*groupH;
+    ctx.fillStyle = '#a9b8ac'; ctx.font = '12px IBM Plex Mono, monospace';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(STEP_LABELS[k], marginLeft - 10, yTop + groupH/2);
+
+    const wA = plotW * (statsA.stepMeans[k] / maxVal);
+    const wP = plotW * (statsP.stepMeans[k] / maxVal);
+    const yA = yTop + groupH*0.14, yP = yTop + groupH*0.56;
+
+    ctx.fillStyle = 'rgba(216,80,63,0.75)';
+    ctx.fillRect(marginLeft, yA, wA, barH);
+    ctx.fillStyle = 'rgba(127,174,116,0.75)';
+    ctx.fillRect(marginLeft, yP, wP, barH);
+
+    ctx.fillStyle = '#f3efe3'; ctx.textAlign = 'left'; ctx.font = '11px IBM Plex Mono, monospace';
+    ctx.fillText(fmt(statsA.stepMeans[k])+'s', marginLeft + wA + 6, yA + barH/2);
+    ctx.fillText(fmt(statsP.stepMeans[k])+'s', marginLeft + wP + 6, yP + barH/2);
+  });
+
+  drawLegend(ctx, marginLeft, 12, [['Actual','rgba(216,80,63,0.85)'],['Propuesto','rgba(127,174,116,0.85)']]);
+}
+
+function deltaCell(actualVal, propVal, lowerIsBetter=true){
+  const delta = propVal - actualVal;
+  const pct = actualVal!==0 ? (delta/actualVal*100) : 0;
+  const good = lowerIsBetter ? delta<0 : delta>0;
+  const cls = good ? 'delta-down' : 'delta-up';
+  const sign = delta>0 ? '+' : '';
+  return `<span class="${cls}">${sign}${fmt(delta)} (${sign}${pct.toFixed(1)}%)</span>`;
+}
+
+function renderCompareTable(statsA, statsP, threshold){
+  const rows = [
+    ['Tiempo promedio de espera (s)', statsA.mean, statsP.mean, true],
+    ['Tiempo máximo de espera (s)', statsA.max, statsP.max, true],
+    ['Pedidos atendidos por hora*', statsA.perHour, statsP.perHour, false],
+    [`P(espera &gt; ${threshold}s)`, statsA.prob*100, statsP.prob*100, true, '%'],
+  ];
+  const tbody = document.querySelector('#compareTable tbody');
+  tbody.innerHTML = rows.map(([label,a,p,lowerBetter,unit])=>`
+    <tr>
+      <td>${label}</td>
+      <td class="num">${fmt(a)}${unit||''}</td>
+      <td class="num">${fmt(p)}${unit||''}</td>
+      <td class="num">${deltaCell(a,p,lowerBetter)}</td>
+    </tr>`).join('');
+}
+
+function buildRecoText(statsA, statsP, bottleneckKey, threshold){
+  const share = (statsA.stepMeans[bottleneckKey]/statsA.mean*100).toFixed(0);
+  const deltaMean = statsA.mean - statsP.mean;
+  const deltaPct = (deltaMean/statsA.mean*100).toFixed(1);
+  const deltaProb = ((statsA.prob-statsP.prob)*100).toFixed(1);
+  const deltaThroughput = (statsP.perHour - statsA.perHour).toFixed(1);
+  return `Bajo el escenario actual, la estación de alistamiento tarda en promedio ${fmt(statsA.mean)} segundos por pedido ` +
+`(P90 = ${fmt(statsA.p90)}s, P95 = ${fmt(statsA.p95)}s). La actividad "${STEP_LABELS[bottleneckKey]}" concentra el ${share}% ` +
+`del tiempo total y es el principal cuello de botella del proceso.\n\n` +
+`Al aplicar el escenario propuesto, el tiempo promedio se reduce ${deltaPct}% (${fmt(deltaMean)} s), la probabilidad de ` +
+`superar ${threshold} segundos de espera cae ${deltaProb} puntos porcentuales, y la capacidad de atención aumenta en ` +
+`${deltaThroughput} pedidos por hora.\n\n` +
+`Recomendación: priorizar intervenciones sobre "${STEP_LABELS[bottleneckKey]}" (p. ej. prealistar insumos o reorganizar ` +
+`la interacción con cocina) y reducir la frecuencia/duración de interrupciones ajenas al proceso (como llevar agua a la ` +
+`compañera), ya que ambas palancas mueven de forma medible el tiempo de servicio y la probabilidad de esperas largas.`;
+}
+
+/* ================= RUN ================= */
+function runAll(){
+  readScenarioForm('actual');
+  readScenarioForm('propuesto');
+  const N = parseInt(document.getElementById('nrep').value);
+  const threshold = parseFloat(document.getElementById('umbral').value);
+
+  const dataA = runSimulation(scenarios.actual, N);
+  const dataP = runSimulation(scenarios.propuesto, N);
+  const statsA = computeStats(dataA, threshold);
+  const statsP = computeStats(dataP, threshold);
+  lastResults = { actual: dataA, propuesto: dataP };
+
+  renderKPI('kpi-actual', statsA, threshold);
+  renderKPI('kpi-propuesto', statsP, threshold);
+  const bottleneckKey = renderRail(statsA);
+  renderCallout(statsA, bottleneckKey);
+  renderHistChart(dataA, dataP);
+  renderStepsChart(statsA, statsP);
+  renderCompareTable(statsA, statsP, threshold);
+  document.getElementById('recoText').value = buildRecoText(statsA, statsP, bottleneckKey, threshold);
+
+  window._statsA = statsA; // for excel validation panel
+  lastChartData = { dataA, dataP, statsA, statsP };
+}
+
+let resizeTimer = null;
+window.addEventListener('resize', ()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(()=>{
+    if(!lastChartData) return;
+    renderHistChart(lastChartData.dataA, lastChartData.dataP);
+    renderStepsChart(lastChartData.statsA, lastChartData.statsP);
+  }, 150);
+});
+
+function downloadCSV(which){
+  const d = lastResults[which];
+  if(!d){ alert('Primero ejecuta la simulación.'); return; }
+  const rows = ['n,bandeja,cubiertos,bowl,llamado,interrupcion,total'];
+  for(let i=0;i<d.total.length;i++){
+    rows.push([i+1, d.bandeja[i], d.cubiertos[i], d.bowl[i], d.llamado[i], d.interrupcion[i], d.total[i]].map(v=>typeof v==='number'?v.toFixed(3):v).join(','));
+  }
+  const blob = new Blob([rows.join('\n')], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `replicas_${which}.csv`;
+  a.click();
+}
+
+function copyReco(){
+  const t = document.getElementById('recoText');
+  t.select(); document.execCommand('copy');
+}
+
+/* ================= EXCEL VALIDATION PANEL ================= */
+function buildExcelInputs(){
+  const fields = [
+    ['exc-mean','Promedio (s)', 137.3],
+    ['exc-std','Desv. estándar (s)', 60.2],
+    ['exc-min','Mínimo (s)', 25.3],
+    ['exc-max','Máximo (s)', 770.8],
+    ['exc-p90','Percentil 90 (s)', 225.6],
+    ['exc-p95','Percentil 95 (s)', 269.0],
+  ];
+  document.getElementById('excelInputs').innerHTML = fields.map(([id,label,val])=>
+    `<div class="vfield"><label>${label}</label><input type="number" id="${id}" value="${val}"></div>`).join('') +
+    `<button class="ghost-btn" style="grid-column: span 3;" onclick="compareExcel()">Comparar con simulador JS</button>`;
+}
+
+function compareExcel(){
+  if(!window._statsA){ alert('Primero ejecuta la simulación.'); return; }
+  const s = window._statsA;
+  const g = id => parseFloat(document.getElementById(id).value);
+  const rows = [
+    ['Promedio', g('exc-mean'), s.mean],
+    ['Desv. estándar', g('exc-std'), s.std],
+    ['Mínimo', g('exc-min'), s.min],
+    ['Máximo', g('exc-max'), s.max],
+    ['Percentil 90', g('exc-p90'), s.p90],
+    ['Percentil 95', g('exc-p95'), s.p95],
+  ];
+  document.querySelector('#excelCompareTable tbody').innerHTML = rows.map(([label,ex,js])=>{
+    const diffPct = ex!==0 ? ((js-ex)/ex*100) : 0;
+    const cls = Math.abs(diffPct) <= 10 ? 'delta-down' : 'delta-up';
+    return `<tr><td>${label}</td><td class="num">${fmt(ex)}</td><td class="num">${fmt(js)}</td><td class="num"><span class="${cls}">${diffPct.toFixed(1)}%</span></td></tr>`;
+  }).join('');
+}
+
+/* ================= INIT ================= */
+document.getElementById('block-actual').innerHTML = buildScenarioForm('actual');
+rebuildPropuestoForm();
+buildExcelInputs();
+runAll();
+</script>
+</body>
+</html>
